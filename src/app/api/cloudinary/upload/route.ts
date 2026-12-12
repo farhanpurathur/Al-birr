@@ -65,10 +65,22 @@ export async function POST(request: Request) {
     }
 
     const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`;
-    const res = await fetch(cloudinaryUrl, {
-      method: "POST",
-      body: uploadForm,
-    });
+    let res: Response | null = null;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        res = await fetch(cloudinaryUrl, {
+          method: "POST",
+          body: uploadForm,
+        });
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!res) {
+      throw lastErr instanceof Error ? lastErr : new Error("Network timeout reaching Cloudinary");
+    }
 
     const data = await res.json();
 
