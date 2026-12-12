@@ -24,6 +24,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { CloudinaryUpload } from "@/components/CloudinaryUpload";
+import { BulkImportPanel } from "@/components/BulkImportPanel";
 import { formatCurrency } from "@/lib/utils";
 import type {
   ClassRow,
@@ -85,6 +86,7 @@ export function SuperAdminClient({
   const [tchForm, setTchForm] = useState({
     full_name: "",
     employee_code: "",
+    username: "",
     email: "",
     phone: "",
     password: "",
@@ -123,6 +125,7 @@ export function SuperAdminClient({
   const [stuForm, setStuForm] = useState({
     full_name: "",
     admission_no: "",
+    username: "",
     roll_no: "",
     class_id: initialClasses[0]?.id || "",
     email: "",
@@ -205,6 +208,7 @@ export function SuperAdminClient({
           teacher_id: editingTeacher.id,
           profile_id: editingTeacher.profile_id,
           full_name: tchForm.full_name.trim(),
+          username: tchForm.username.trim(),
           phone: tchForm.phone || null,
           qualification: tchForm.qualification || null,
           specialization: tchForm.specialization || null,
@@ -241,12 +245,13 @@ export function SuperAdminClient({
       }
       setNotice({
         type: "ok",
-        text: `Teacher ${tchForm.employee_code.toUpperCase()} created!`,
+        text: `Teacher ${tchForm.username || tchForm.employee_code.toUpperCase()} created!`,
       });
     }
     setTchForm({
       full_name: "",
       employee_code: "",
+      username: "",
       email: "",
       phone: "",
       password: "",
@@ -334,10 +339,11 @@ export function SuperAdminClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "update_student",
+            action: "update_student",
           student_id: editingStudent.id,
           profile_id: editingStudent.profile_id,
           full_name: stuForm.full_name.trim(),
+          username: stuForm.username.trim(),
           roll_no: stuForm.roll_no || null,
           class_id: stuForm.class_id || null,
           guardian_name: stuForm.guardian_name.trim(),
@@ -379,12 +385,13 @@ export function SuperAdminClient({
       }
       setNotice({
         type: "ok",
-        text: `Student ${stuForm.admission_no.toUpperCase()} added!`,
+        text: `Student ${stuForm.username || stuForm.admission_no.toUpperCase()} added!`,
       });
     }
     setStuForm({
       full_name: "",
       admission_no: "",
+      username: "",
       roll_no: "",
       class_id: classes[0]?.id || "",
       email: "",
@@ -557,9 +564,19 @@ export function SuperAdminClient({
       {/* 1. TEACHERS & SUBJECT ASSIGNMENTS */}
       {activeTab === "teachers" && (
         <div className="space-y-6">
+          <BulkImportPanel
+            mode="teachers"
+            onImported={({ teachers: added }) => {
+              if (!added || added.length === 0) return;
+              setTeachers((prev) => [...prev, ...added]);
+              const newProfs = added.map((t) => t.profiles).filter((p): p is Profile => Boolean(p));
+              if (newProfs.length > 0) setAllProfiles((prev) => [...prev, ...newProfs]);
+            }}
+          />
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={saveTeacher}
+              autoComplete="off"
               className="lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3 h-fit"
             >
               <h3 className="font-display text-lg font-bold text-slate-900">
@@ -583,26 +600,42 @@ export function SuperAdminClient({
                   onChange={(e) => setTchForm({ ...tchForm, employee_code: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-100"
                 />
+                <input
+                  type="text"
+                  required={!editingTeacher}
+                  name="teacher_custom_username"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  placeholder="Login Username * (e.g. usthad.ali)"
+                  value={tchForm.username}
+                  onChange={(e) => setTchForm({ ...tchForm, username: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
                 {!editingTeacher && (
-                  <>
-                    <input
-                      type="email"
-                      required
-                      placeholder="Email *"
-                      value={tchForm.email}
-                      onChange={(e) => setTchForm({ ...tchForm, email: e.target.value })}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      placeholder="Password *"
-                      value={tchForm.password}
-                      onChange={(e) => setTchForm({ ...tchForm, password: e.target.value })}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    name="teacher_custom_secret"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    placeholder="Password * (6+ chars)"
+                    value={tchForm.password}
+                    onChange={(e) => setTchForm({ ...tchForm, password: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                )}
+                {!editingTeacher && (
+                  <input
+                    type="email"
+                    name="teacher_contact_email"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    placeholder="Email (optional)"
+                    value={tchForm.email}
+                    onChange={(e) => setTchForm({ ...tchForm, email: e.target.value })}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
                 )}
                 <input
                   type="tel"
@@ -670,6 +703,7 @@ export function SuperAdminClient({
                         </span>
                       </div>
                       <div className="text-xs text-slate-500">
+                        User: <strong>{t.profiles?.login_id || t.employee_code}</strong> •{" "}
                         {t.specialization || "General"} • {t.profiles?.phone || "No phone"}
                       </div>
                     </div>
@@ -681,6 +715,7 @@ export function SuperAdminClient({
                           setTchForm({
                             full_name: t.profiles?.full_name || "",
                             employee_code: t.employee_code,
+                            username: t.profiles?.login_id || t.employee_code,
                             email: t.profiles?.email || "",
                             phone: t.profiles?.phone || "",
                             password: "",
@@ -1014,9 +1049,21 @@ export function SuperAdminClient({
 
       {/* 4. ALL STUDENTS */}
       {activeTab === "students" && (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-6">
+          <BulkImportPanel
+            mode="students"
+            classes={classes}
+            onImported={({ students: added }) => {
+              if (!added || added.length === 0) return;
+              setStudents((prev) => [...prev, ...added]);
+              const newProfs = added.map((s) => s.profiles).filter((p): p is Profile => Boolean(p));
+              if (newProfs.length > 0) setAllProfiles((prev) => [...prev, ...newProfs]);
+            }}
+          />
+          <div className="grid gap-6 lg:grid-cols-12">
           <form
             onSubmit={saveStudent}
+            autoComplete="off"
             className="lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3 h-fit"
           >
             <h3 className="font-display text-lg font-bold text-slate-900">
@@ -1040,6 +1087,35 @@ export function SuperAdminClient({
                 onChange={(e) => setStuForm({ ...stuForm, admission_no: e.target.value })}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-100"
               />
+              <input
+                type="text"
+                required={!editingStudent}
+                name="student_custom_username"
+                autoComplete="off"
+                data-lpignore="true"
+                placeholder="Login Username * (e.g. amina.201)"
+                value={stuForm.username}
+                onChange={(e) => setStuForm({ ...stuForm, username: e.target.value })}
+                className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              />
+              {!editingStudent ? (
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  name="student_custom_secret"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  placeholder="Password * (6+ chars)"
+                  value={stuForm.password}
+                  onChange={(e) => setStuForm({ ...stuForm, password: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              ) : (
+                <div className="flex items-center text-xs text-slate-500 px-2">
+                  Password editable in Edit Passwords tab
+                </div>
+              )}
               <select
                 value={stuForm.class_id}
                 onChange={(e) => setStuForm({ ...stuForm, class_id: e.target.value })}
@@ -1075,24 +1151,16 @@ export function SuperAdminClient({
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
               {!editingStudent && (
-                <>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Password *"
-                    value={stuForm.password}
-                    onChange={(e) => setStuForm({ ...stuForm, password: e.target.value })}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Email (optional)"
-                    value={stuForm.email}
-                    onChange={(e) => setStuForm({ ...stuForm, email: e.target.value })}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </>
+                <input
+                  type="email"
+                  name="student_contact_email"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  placeholder="Email (optional)"
+                  value={stuForm.email}
+                  onChange={(e) => setStuForm({ ...stuForm, email: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
               )}
               <input
                 type="text"
@@ -1153,6 +1221,7 @@ export function SuperAdminClient({
                       {st.profiles?.full_name}
                     </div>
                     <div className="text-xs text-slate-500">
+                      User: <strong>{st.profiles?.login_id || st.admission_no}</strong> •{" "}
                       {st.admission_no} • {st.classes?.name || "Unassigned"} • {st.guardian_phone}
                     </div>
                   </div>
@@ -1164,6 +1233,7 @@ export function SuperAdminClient({
                         setStuForm({
                           full_name: st.profiles?.full_name || "",
                           admission_no: st.admission_no,
+                          username: st.profiles?.login_id || st.admission_no,
                           roll_no: st.roll_no || "",
                           class_id: st.class_id || "",
                           email: st.profiles?.email || "",
@@ -1204,6 +1274,7 @@ export function SuperAdminClient({
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -1543,6 +1614,9 @@ export function SuperAdminClient({
                   <div className="flex items-center gap-2">
                     <input
                       type="password"
+                      name={`pw_reset_${p.id}`}
+                      autoComplete="new-password"
+                      data-lpignore="true"
                       placeholder="New password (6+ chars)"
                       value={pwTargets[p.id] || ""}
                       onChange={(e) =>
