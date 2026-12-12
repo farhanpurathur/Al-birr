@@ -25,6 +25,7 @@ import { createClient } from "@/lib/supabase/client";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { CloudinaryUpload } from "@/components/CloudinaryUpload";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
+import { BulkImportPanel } from "@/components/BulkImportPanel";
 import { computeGrade, getSchoolTodayISO } from "@/lib/utils";
 import type {
   ActivityRow,
@@ -224,6 +225,7 @@ export function AdminPanelClient({
   const [stuForm, setStuForm] = useState({
     full_name: "",
     admission_no: "",
+    username: "",
     roll_no: "",
     class_id: myClassTeacherClasses[0]?.id || "",
     email: "",
@@ -255,6 +257,7 @@ export function AdminPanelClient({
             student_id: editingStudent.id,
             profile_id: editingStudent.profile_id,
             full_name: stuForm.full_name.trim(),
+            username: stuForm.username.trim(),
             roll_no: stuForm.roll_no || null,
             class_id: stuForm.class_id || null,
             guardian_name: stuForm.guardian_name.trim(),
@@ -293,12 +296,13 @@ export function AdminPanelClient({
         if (fresh) setStudents((prev) => [...prev, fresh as unknown as StudentRow]);
         setNotice({
           type: "ok",
-          text: `Student ${stuForm.admission_no.toUpperCase()} added! Login ID: ${stuForm.admission_no.toUpperCase()}`,
+          text: `Student ${stuForm.username || stuForm.admission_no.toUpperCase()} added!`,
         });
       }
       setStuForm({
         full_name: "",
         admission_no: "",
+        username: "",
         roll_no: "",
         class_id: myClassTeacherClasses[0]?.id || "",
         email: "",
@@ -1065,7 +1069,17 @@ export function AdminPanelClient({
 
       {/* 3. STUDENTS (CLASS TEACHER SCOPED) */}
       {activeTab === "students" && (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-6">
+          {myClassTeacherClasses.length > 0 && (
+            <BulkImportPanel
+              mode="students"
+              classes={myClassTeacherClasses}
+              onImported={({ students: added }) => {
+                if (added && added.length > 0) setStudents((prev) => [...prev, ...added]);
+              }}
+            />
+          )}
+          <div className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm h-fit">
             <h3 className="font-display text-lg font-bold text-slate-900 mb-1">
               {editingStudent ? `Edit ${editingStudent.profiles?.full_name}` : "Add Student"}
@@ -1083,7 +1097,7 @@ export function AdminPanelClient({
                 You are not assigned as a Class Teacher for any class yet.
               </div>
             ) : (
-              <form onSubmit={handleStudentSubmit} className="space-y-3">
+              <form onSubmit={handleStudentSubmit} autoComplete="off" className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-600">
@@ -1159,6 +1173,22 @@ export function AdminPanelClient({
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600">
+                      Login Username *
+                    </label>
+                    <input
+                      type="text"
+                      required={!editingStudent}
+                      name="class_student_username"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      value={stuForm.username}
+                      onChange={(e) => setStuForm({ ...stuForm, username: e.target.value })}
+                      placeholder="amina.101"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </div>
                   {!editingStudent && (
                     <>
                       <div>
@@ -1169,6 +1199,9 @@ export function AdminPanelClient({
                           type="password"
                           required
                           minLength={6}
+                          name="class_student_secret"
+                          autoComplete="new-password"
+                          data-lpignore="true"
                           value={stuForm.password}
                           onChange={(e) => setStuForm({ ...stuForm, password: e.target.value })}
                           className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1180,6 +1213,9 @@ export function AdminPanelClient({
                         </label>
                         <input
                           type="email"
+                          name="class_student_email"
+                          autoComplete="off"
+                          data-lpignore="true"
                           value={stuForm.email}
                           onChange={(e) => setStuForm({ ...stuForm, email: e.target.value })}
                           placeholder="Auto-generated if blank"
@@ -1279,6 +1315,7 @@ export function AdminPanelClient({
                           {st.profiles?.full_name}
                         </div>
                         <div className="text-xs text-slate-500">
+                          User: <strong>{st.profiles?.login_id || st.admission_no}</strong> •{" "}
                           {st.admission_no} • {st.classes?.name || "Unassigned"} •{" "}
                           {st.guardian_phone}
                         </div>
@@ -1292,6 +1329,7 @@ export function AdminPanelClient({
                           setStuForm({
                             full_name: st.profiles?.full_name || "",
                             admission_no: st.admission_no,
+                            username: st.profiles?.login_id || st.admission_no,
                             roll_no: st.roll_no || "",
                             class_id: st.class_id || myClassTeacherClasses[0]?.id || "",
                             email: st.profiles?.email || "",
@@ -1316,6 +1354,7 @@ export function AdminPanelClient({
                 );
               })}
             </div>
+          </div>
           </div>
         </div>
       )}
