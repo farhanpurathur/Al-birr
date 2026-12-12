@@ -209,7 +209,7 @@ export default function LoginPage() {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Admission No / Staff ID or Email
+                    Username, Admission No, Staff ID, or Email
                   </label>
                   <div className="relative">
                     <UserCheck className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
@@ -218,7 +218,7 @@ export default function LoginPage() {
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="e.g. STD-101, TCH-01, ADMIN-01 or email"
+                      placeholder="e.g. amina.201, STD-101, TCH-01 or email"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-emerald-600 focus:bg-white"
                     />
                   </div>
@@ -251,8 +251,8 @@ export default function LoginPage() {
                 </button>
 
                 <p className="text-center text-xs text-slate-500">
-                  Students, Parents, Teachers, and Super Admin sign in here—you will be routed to
-                  your dashboard automatically.
+                  One login for everyone—students, parents, teachers, and admins are redirected to
+                  their own portal automatically.
                 </p>
               </form>
             ) : (
