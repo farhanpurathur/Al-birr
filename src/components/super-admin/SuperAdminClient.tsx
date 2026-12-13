@@ -33,6 +33,7 @@ import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { CloudinaryUpload } from "@/components/CloudinaryUpload";
 import { BulkImportPanel } from "@/components/BulkImportPanel";
 import { StudentDetailModal } from "@/components/StudentDetailModal";
+import { TeacherDetailModal } from "@/components/TeacherDetailModal";
 import { formatCurrency } from "@/lib/utils";
 import type {
   ClassRow,
@@ -79,6 +80,9 @@ export function SuperAdminClient({
   const [activeTab, setActiveTab] = useState("overview");
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [viewingStudent, setViewingStudent] = useState<StudentRow | null>(null);
+  const [viewingTeacher, setViewingTeacher] = useState<TeacherRow | null>(null);
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [teacherDesignationFilter, setTeacherDesignationFilter] = useState("all");
   const [studentSearch, setStudentSearch] = useState("");
   const [studentClassFilter, setStudentClassFilter] = useState("all");
   const [promoteFromId, setPromoteFromId] = useState(initialClasses[0]?.id || "");
@@ -240,6 +244,72 @@ export function SuperAdminClient({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Students");
     XLSX.writeFile(wb, "Swafwathul-Quran-Students.xlsx");
+  }
+
+  const teacherAssignedClassesMap = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const t of teachers) {
+      const items: string[] = [];
+      for (const c of classes) {
+        if (c.class_teacher_id === t.id) {
+          items.push(`${c.name} (Class Teacher)`);
+        }
+      }
+      for (const a of assignments) {
+        if (a.teacher_id === t.id) {
+          const clsName = a.classes?.name || classes.find((c) => c.id === a.class_id)?.name || "Class";
+          const subName = a.subjects?.name || subjects.find((s) => s.id === a.subject_id)?.name || "Subject";
+          const label = `${clsName} (${subName})`;
+          if (!items.includes(label)) items.push(label);
+        }
+      }
+      map[t.id] = items;
+    }
+    return map;
+  }, [teachers, classes, assignments, subjects]);
+
+  const teacherDesignations = useMemo(() => {
+    const set = new Set<string>();
+    teachers.forEach((t) => set.add(t.designation || "Teacher"));
+    return Array.from(set).sort();
+  }, [teachers]);
+
+  const filteredTeachers = useMemo(() => {
+    const q = teacherSearch.trim().toLowerCase();
+    return teachers.filter((t) => {
+      const desig = t.designation || "Teacher";
+      if (teacherDesignationFilter !== "all" && desig !== teacherDesignationFilter) return false;
+      if (!q) return true;
+      return (
+        (t.profiles?.full_name || "").toLowerCase().includes(q) ||
+        t.employee_code.toLowerCase().includes(q) ||
+        (t.profiles?.login_id || "").toLowerCase().includes(q) ||
+        (t.profiles?.phone || "").toLowerCase().includes(q) ||
+        (t.service_book_no || "").toLowerCase().includes(q) ||
+        (t.specialization || "").toLowerCase().includes(q)
+      );
+    });
+  }, [teachers, teacherSearch, teacherDesignationFilter]);
+
+  function exportTeachersExcel() {
+    const data = filteredTeachers.map((t, idx) => ({
+      No: idx + 1,
+      "Full Name": t.profiles?.full_name || "",
+      "Staff ID": t.employee_code,
+      "Login Username": t.profiles?.login_id || t.employee_code,
+      Designation: t.designation || "Teacher",
+      "Service Type": t.service_type || "Permanent",
+      "Service Book No": t.service_book_no || "",
+      Phone: t.profiles?.phone || "",
+      Qualification: t.qualification || "",
+      Specialization: t.specialization || "",
+      District: t.district || "",
+      "Assigned Classes": (teacherAssignedClassesMap[t.id] || []).join(", "),
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Teachers");
+    XLSX.writeFile(wb, "Swafwathul-Quran-Teachers.xlsx");
   }
 
   async function promoteClassStudents() {
@@ -934,67 +1004,189 @@ export function SuperAdminClient({
               </div>
             </form>
 
-            <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
-              <h3 className="font-display text-lg font-bold text-slate-900">
-                Teachers ({teachers.length})
-              </h3>
+            <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Teachers ({filteredTeachers.length}
+                  {filteredTeachers.length !== teachers.length ? ` of ${teachers.length}` : ""})
+                </h3>
+                <button
+                  type="button"
+                  onClick={exportTeachersExcel}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Excel
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search name, Staff ID, phone, Service Book No..."
+                    value={teacherSearch}
+                    onChange={(e) => setTeacherSearch(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-xs sm:text-sm"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTeacherDesignationFilter("all")}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      teacherDesignationFilter === "all"
+                        ? "bg-emerald-700 text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    All ({teachers.length})
+                  </button>
+                  {teacherDesignations.map((desig) => (
+                    <button
+                      key={desig}
+                      type="button"
+                      onClick={() => setTeacherDesignationFilter(desig)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        teacherDesignationFilter === desig
+                          ? "bg-emerald-700 text-white"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      {desig}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="divide-y divide-slate-100">
-                {teachers.map((t) => (
-                  <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div>
-                      <div className="font-bold text-sm text-slate-900">
-                        {t.profiles?.full_name}{" "}
-                        <span className="text-xs font-semibold text-emerald-700">
-                          ({t.employee_code})
-                        </span>
+                {filteredTeachers.map((t) => {
+                  const assignedList = teacherAssignedClassesMap[t.id] || [];
+                  const initials = (t.profiles?.full_name || "T")
+                    .split(" ")
+                    .slice(0, 2)
+                    .map((n) => n[0])
+                    .join("")
+                    .toUpperCase();
+                  return (
+                    <div key={t.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5">
+                      <div className="flex items-start gap-3 min-w-0">
+                        {t.profiles?.avatar_url ? (
+                          <img
+                            src={t.profiles.avatar_url}
+                            alt={t.profiles.full_name}
+                            className="h-11 w-11 shrink-0 rounded-xl object-cover border border-slate-200"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-xs font-extrabold text-emerald-800">
+                            {initials}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-sm text-slate-900">
+                              {t.profiles?.full_name}
+                            </span>
+                            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                              {t.employee_code}
+                            </span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                t.designation === "Head Teacher"
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {t.designation || "Teacher"}
+                            </span>
+                            {t.service_type && (
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                  t.service_type === "Permanent"
+                                    ? "bg-sky-50 text-sky-800"
+                                    : "bg-orange-50 text-orange-800"
+                                }`}
+                              >
+                                {t.service_type}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-xs text-slate-500">
+                            User: <strong>{t.profiles?.login_id || t.employee_code}</strong>
+                            {t.service_book_no ? ` • SB: ${t.service_book_no}` : ""}
+                            {" • "}
+                            {t.profiles?.phone || "No phone"}
+                            {t.qualification ? ` • ${t.qualification}` : ""}
+                          </div>
+                          {assignedList.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {assignedList.map((lbl) => (
+                                <span
+                                  key={lbl}
+                                  className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                                >
+                                  {lbl}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-500">
-                        User: <strong>{t.profiles?.login_id || t.employee_code}</strong> •{" "}
-                        {t.specialization || "General"} • {t.profiles?.phone || "No phone"}
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setViewingTeacher(t)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTeacher(t);
+                            setTchForm({
+                              full_name: t.profiles?.full_name || "",
+                              employee_code: t.employee_code,
+                              username: t.profiles?.login_id || t.employee_code,
+                              email: t.profiles?.email || "",
+                              phone: t.profiles?.phone || "",
+                              password: "",
+                              qualification: t.qualification || "",
+                              specialization: t.specialization || "",
+                              bio: t.bio || "",
+                              avatar_url: t.profiles?.avatar_url || "",
+                            });
+                          }}
+                          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch("/api/admin/users", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "delete_user",
+                                target_profile_id: t.profile_id,
+                              }),
+                            });
+                            setTeachers((prev) => prev.filter((x) => x.id !== t.id));
+                          }}
+                          className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                        >
+                          Delete
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingTeacher(t);
-                          setTchForm({
-                            full_name: t.profiles?.full_name || "",
-                            employee_code: t.employee_code,
-                            username: t.profiles?.login_id || t.employee_code,
-                            email: t.profiles?.email || "",
-                            phone: t.profiles?.phone || "",
-                            password: "",
-                            qualification: t.qualification || "",
-                            specialization: t.specialization || "",
-                            bio: t.bio || "",
-                            avatar_url: t.profiles?.avatar_url || "",
-                          });
-                        }}
-                        className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch("/api/admin/users", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              action: "delete_user",
-                              target_profile_id: t.profile_id,
-                            }),
-                          });
-                          setTeachers((prev) => prev.filter((x) => x.id !== t.id));
-                        }}
-                        className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
+                {filteredTeachers.length === 0 && (
+                  <p className="py-6 text-center text-xs text-slate-500">
+                    No teachers match the current search or filter.
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -2203,6 +2395,18 @@ export function SuperAdminClient({
           onUpdated={(upd) => {
             setStudents((prev) => prev.map((s) => (s.id === upd.id ? upd : s)));
             setViewingStudent(upd);
+          }}
+        />
+      )}
+
+      {viewingTeacher && (
+        <TeacherDetailModal
+          teacher={viewingTeacher}
+          assignedClasses={teacherAssignedClassesMap[viewingTeacher.id] || []}
+          onClose={() => setViewingTeacher(null)}
+          onUpdated={(upd) => {
+            setTeachers((prev) => prev.map((t) => (t.id === upd.id ? upd : t)));
+            setViewingTeacher(upd);
           }}
         />
       )}

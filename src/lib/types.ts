@@ -35,6 +35,15 @@ export interface TeacherRow {
   specialization: string | null;
   joining_date: string | null;
   bio: string | null;
+  designation?: string | null;
+  service_type?: string | null;
+  service_book_no?: string | null;
+  date_of_birth?: string | null;
+  gender?: string | null;
+  district?: string | null;
+  address?: string | null;
+  remarks?: string | null;
+  documents?: StudentDocument[];
   profiles?: Profile;
 }
 
