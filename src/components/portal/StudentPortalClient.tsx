@@ -926,7 +926,7 @@ export function StudentPortalClient({
       {/* 4. ACTIVITIES (WORKS, ACHIEVEMENTS & OUT OF FOCUS) */}
       {activeTab === "activities" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             {[
               "all",
               "Academic",
@@ -940,7 +940,7 @@ export function StudentPortalClient({
                 key={cat}
                 type="button"
                 onClick={() => setActivityFilter(cat)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition ${
                   activityFilter === cat
                     ? "bg-emerald-700 text-white"
                     : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -1016,11 +1016,11 @@ export function StudentPortalClient({
       {/* 5. DAILY WORKS (SUBJECTS, MEDIA & VOICE) */}
       {activeTab === "daily-works" && (
         <div className="space-y-5">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             <button
               type="button"
               onClick={() => setSubjectFilter("all")}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold ${
                 subjectFilter === "all"
                   ? "bg-emerald-700 text-white"
                   : "bg-white border border-slate-200 text-slate-700"
@@ -1033,7 +1033,7 @@ export function StudentPortalClient({
                 key={id}
                 type="button"
                 onClick={() => setSubjectFilter(id)}
-                className={`rounded-xl px-3.5 py-2 text-xs font-bold ${
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-bold ${
                   subjectFilter === id
                     ? "bg-emerald-700 text-white"
                     : "bg-white border border-slate-200 text-slate-700"
@@ -1263,7 +1263,42 @@ export function StudentPortalClient({
           {fees.length === 0 ? (
             <p className="text-sm text-slate-500">No fee items assigned yet.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              <div className="space-y-3 sm:hidden">
+                {fees.map((f) => (
+                  <div
+                    key={f.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-sm text-slate-900">{f.title}</div>
+                        <div className="text-xs text-slate-500">Due: {f.due_date || "—"}</div>
+                      </div>
+                      {f.is_paid ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Paid
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+                          Unpaid
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/70">
+                      <strong className="text-base text-slate-900">
+                        {formatCurrency(f.amount)}
+                      </strong>
+                      <span className="text-slate-600">
+                        {f.is_paid
+                          ? `${f.payment_method || "Cash"}${f.receipt_no ? ` • #${f.receipt_no}` : ""}`
+                          : f.notes || "Pending at school office"}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr>
@@ -1301,6 +1336,7 @@ export function StudentPortalClient({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
