@@ -62,7 +62,7 @@ export default async function AdminPanelPage() {
       .from("classes")
       .select("*, teachers(*, profiles(full_name))")
       .order("display_order", { ascending: true }),
-    supabase.from("subjects").select("*").order("name", { ascending: true }),
+    supabase.from("subjects").select("*, classes(id, name)").order("name", { ascending: true }),
     supabase
       .from("teacher_subject_assignments")
       .select("*, teachers(*, profiles(full_name)), classes(*), subjects(*)"),
