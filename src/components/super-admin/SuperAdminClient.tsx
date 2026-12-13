@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import * as XLSX from "xlsx";
 import {
   UserCog,
   School,
@@ -20,11 +21,18 @@ import {
   CheckCircle2,
   Save,
   Search,
+  Eye,
+  Download,
+  ArrowRightLeft,
+  Phone,
+  Mail,
+  MapPin,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { CloudinaryUpload } from "@/components/CloudinaryUpload";
 import { BulkImportPanel } from "@/components/BulkImportPanel";
+import { StudentDetailModal } from "@/components/StudentDetailModal";
 import { formatCurrency } from "@/lib/utils";
 import type {
   ClassRow,
@@ -68,8 +76,13 @@ export function SuperAdminClient({
   initialProfiles,
 }: Props) {
   const supabase = createClient();
-  const [activeTab, setActiveTab] = useState("teachers");
+  const [activeTab, setActiveTab] = useState("overview");
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [viewingStudent, setViewingStudent] = useState<StudentRow | null>(null);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentClassFilter, setStudentClassFilter] = useState("all");
+  const [promoteFromId, setPromoteFromId] = useState(initialClasses[0]?.id || "");
+  const [promoteToId, setPromoteToId] = useState(initialClasses[1]?.id || initialClasses[0]?.id || "");
 
   const [school, setSchool] = useState(initialSchool);
   const [teachers, setTeachers] = useState(initialTeachers);
@@ -187,11 +200,69 @@ export function SuperAdminClient({
     });
   }, [studentFees, feeFilterStatus, feeFilterClass, students]);
 
+  const studentStats = useMemo(() => {
+    const boys = students.filter((s) => s.gender === "Boy").length;
+    const girls = students.filter((s) => s.gender === "Girl").length;
+    return { total: students.length, boys, girls };
+  }, [students]);
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    return students.filter((s) => {
+      if (studentClassFilter !== "all" && s.class_id !== studentClassFilter) return false;
+      if (!q) return true;
+      return (
+        (s.profiles?.full_name || "").toLowerCase().includes(q) ||
+        s.admission_no.toLowerCase().includes(q) ||
+        (s.profiles?.login_id || "").toLowerCase().includes(q) ||
+        s.guardian_name.toLowerCase().includes(q) ||
+        s.guardian_phone.toLowerCase().includes(q)
+      );
+    });
+  }, [students, studentSearch, studentClassFilter]);
+
+  function exportStudentsExcel() {
+    const data = filteredStudents.map((s, idx) => ({
+      No: idx + 1,
+      "Student Name": s.profiles?.full_name || "",
+      "Admission No": s.admission_no,
+      "Login Username": s.profiles?.login_id || s.admission_no,
+      Class: s.classes?.name || "",
+      Division: s.division || "A",
+      "Roll No": s.roll_no || "",
+      Gender: s.gender || "",
+      "Guardian Name": s.guardian_name,
+      "Guardian Phone": s.guardian_phone,
+      DOB: s.date_of_birth || "",
+      "Hifz Level": s.hifz_level || "",
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Students");
+    XLSX.writeFile(wb, "Swafwathul-Quran-Students.xlsx");
+  }
+
+  async function promoteClassStudents() {
+    if (!promoteFromId || !promoteToId || promoteFromId === promoteToId) {
+      return setNotice({ type: "err", text: "Choose two different classes to promote/transfer." });
+    }
+    const { data, error } = await supabase
+      .from("students")
+      .update({ class_id: promoteToId })
+      .eq("class_id", promoteFromId)
+      .select("*, profiles(*), classes(*)");
+    if (error) return setNotice({ type: "err", text: error.message });
+    const updatedMap = new Map((data || []).map((r) => [r.id, r as unknown as StudentRow]));
+    setStudents((prev) => prev.map((s) => updatedMap.get(s.id) || s));
+    setNotice({ type: "ok", text: `Moved ${updatedMap.size} student(s) to target class.` });
+  }
+
   const navItems: NavItem[] = [
-    { id: "teachers", label: "Teachers & Sub Assign", icon: UserCog, badge: teachers.length },
-    { id: "classes", label: "Classes & Class Teacher", icon: School, badge: classes.length },
-    { id: "subjects", label: "Subjects", icon: BookOpen, badge: subjects.length },
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "students", label: "All Students", icon: Users, badge: students.length },
+    { id: "teachers", label: "Teachers & Assign", icon: UserCog, badge: teachers.length },
+    { id: "classes", label: "Classes", icon: School, badge: classes.length },
+    { id: "subjects", label: "Subjects", icon: BookOpen, badge: subjects.length },
     { id: "fees", label: "Cash Management", icon: Wallet },
     { id: "passwords", label: "Edit Passwords", icon: KeyRound },
     { id: "settings", label: "School Settings", icon: Settings },
@@ -570,6 +641,172 @@ export function SuperAdminClient({
         </div>
       )}
 
+      {/* 0. OVERVIEW DASHBOARD */}
+      {activeTab === "overview" && (
+        <div className="space-y-6">
+          {/* School Identity Card */}
+          <div className="rounded-3xl border border-emerald-200/80 bg-white p-5 sm:p-6 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-bold text-emerald-900">
+                  Academic Year {school.academic_year}
+                </span>
+                <h3 className="font-display text-lg sm:text-2xl font-extrabold text-emerald-950">
+                  {school.school_name} — {school.subtitle}
+                </h3>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 pt-1">
+                  <span className="flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-emerald-700" />
+                    {school.address}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Phone className="h-3.5 w-3.5 text-emerald-700" />
+                    {school.phone}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Mail className="h-3.5 w-3.5 text-emerald-700" />
+                    {school.email}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("settings")}
+                className="w-fit rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Edit School Info
+              </button>
+            </div>
+          </div>
+
+          {/* 4 KPI Cards */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab("students")}
+              className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 text-left shadow-sm hover:border-emerald-300 transition"
+            >
+              <div className="text-xs font-bold text-slate-500">Enrolled Students</div>
+              <div className="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-950">
+                {studentStats.total}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-emerald-700">
+                Boys: {studentStats.boys} • Girls: {studentStats.girls}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("classes")}
+              className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 text-left shadow-sm hover:border-emerald-300 transition"
+            >
+              <div className="text-xs font-bold text-slate-500">Classes &amp; Divisions</div>
+              <div className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900">
+                {classes.length}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-slate-500 truncate">
+                {classes.map((c) => `${c.name} (${students.filter((s) => s.class_id === c.id).length})`).join(" • ")}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("teachers")}
+              className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 text-left shadow-sm hover:border-emerald-300 transition"
+            >
+              <div className="text-xs font-bold text-slate-500">Teachers</div>
+              <div className="mt-1 text-2xl sm:text-3xl font-extrabold text-amber-600">
+                {teachers.length}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                Subjects: {subjects.length}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("fees")}
+              className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 text-left shadow-sm hover:border-emerald-300 transition"
+            >
+              <div className="text-xs font-bold text-slate-500">Cash Collected</div>
+              <div className="mt-1 text-2xl sm:text-3xl font-extrabold text-emerald-700">
+                {formatCurrency(cashStats.collected)}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-rose-600">
+                Pending: {formatCurrency(cashStats.pending)}
+              </div>
+            </button>
+          </div>
+
+          {/* Class Breakdown + Quick Actions */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+              <h4 className="font-display text-base font-bold text-slate-900">
+                Class Strength
+              </h4>
+              <div className="space-y-2.5">
+                {classes.map((c) => {
+                  const count = students.filter((s) => s.class_id === c.id).length;
+                  return (
+                    <div
+                      key={c.id}
+                      onClick={() => {
+                        setStudentClassFilter(c.id);
+                        setActiveTab("students");
+                      }}
+                      className="cursor-pointer flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 p-3.5 hover:bg-emerald-50/50 transition"
+                    >
+                      <div>
+                        <div className="font-bold text-sm text-slate-900">{c.name}</div>
+                        <div className="text-xs text-slate-500">
+                          Class Teacher: {c.teachers?.profiles?.full_name || "Unassigned"}
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-900">
+                        {count} Students
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+              <h4 className="font-display text-base font-bold text-slate-900">Quick Actions</h4>
+              <div className="grid grid-cols-2 gap-2.5 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("students")}
+                  className="rounded-2xl bg-emerald-50 p-3.5 text-left text-emerald-900 hover:bg-emerald-100"
+                >
+                  + Add / Import Students
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("teachers")}
+                  className="rounded-2xl bg-amber-50 p-3.5 text-left text-amber-950 hover:bg-amber-100"
+                >
+                  + Add Teachers &amp; Assign
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("fees")}
+                  className="rounded-2xl bg-sky-50 p-3.5 text-left text-sky-900 hover:bg-sky-100"
+                >
+                  Cash &amp; Fee Checkoff
+                </button>
+                <Link
+                  href="/admin"
+                  className="rounded-2xl bg-slate-100 p-3.5 text-left text-slate-900 hover:bg-slate-200"
+                >
+                  Attendance, Exams &amp; Works →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 1. TEACHERS & SUBJECT ASSIGNMENTS */}
       {activeTab === "teachers" && (
         <div className="space-y-6">
@@ -591,7 +828,7 @@ export function SuperAdminClient({
               <h3 className="font-display text-lg font-bold text-slate-900">
                 {editingTeacher ? `Edit ${editingTeacher.profiles?.full_name}` : "Add Teacher"}
               </h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
                   required
@@ -863,7 +1100,7 @@ export function SuperAdminClient({
               onChange={(e) => setClsForm({ ...clsForm, name: e.target.value })}
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
                 placeholder="Section (Pre-Primary / Primary)"
@@ -1170,7 +1407,7 @@ export function SuperAdminClient({
             <h3 className="font-display text-lg font-bold text-slate-900">
               {editingStudent ? `Edit ${editingStudent.profiles?.full_name}` : "Add Student"}
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
                 required
@@ -1310,15 +1547,109 @@ export function SuperAdminClient({
             </div>
           </form>
 
-          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-2.5">
-            <h3 className="font-display text-lg font-bold text-slate-900">
-              All Students ({students.length})
-            </h3>
+          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-slate-900">
+                Students Directory ({filteredStudents.length})
+              </h3>
+              <button
+                type="button"
+                onClick={exportStudentsExcel}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+              >
+                <Download className="h-3.5 w-3.5" /> Export Excel
+              </button>
+            </div>
+
+            {/* Search & Class Filter Pills */}
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search student, admission no, parent, phone..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 py-2 text-sm outline-none focus:border-emerald-600 focus:bg-white"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  type="button"
+                  onClick={() => setStudentClassFilter("all")}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    studentClassFilter === "all"
+                      ? "bg-emerald-700 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  All ({students.length})
+                </button>
+                {classes.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setStudentClassFilter(c.id)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                      studentClassFilter === c.id
+                        ? "bg-emerald-700 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {c.name} ({students.filter((s) => s.class_id === c.id).length})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Bulk Class Promotion Bar */}
+            {classes.length >= 2 && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-bold text-slate-700 flex items-center gap-1">
+                  <ArrowRightLeft className="h-3.5 w-3.5 text-emerald-700" /> Promote Class:
+                </span>
+                <select
+                  value={promoteFromId}
+                  onChange={(e) => setPromoteFromId(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      From: {c.name}
+                    </option>
+                  ))}
+                </select>
+                <span>→</span>
+                <select
+                  value={promoteToId}
+                  onChange={(e) => setPromoteToId(e.target.value)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      To: {c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={promoteClassStudents}
+                  className="rounded-lg bg-emerald-700 px-3 py-1 font-bold text-white hover:bg-emerald-800"
+                >
+                  Promote All
+                </button>
+              </div>
+            )}
+
             <div className="divide-y divide-slate-100">
-              {students.map((st) => (
-                <div key={st.id} className="flex items-center justify-between gap-2 py-3">
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">
+              {filteredStudents.map((st) => (
+                <div key={st.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                  <div
+                    onClick={() => setViewingStudent(st)}
+                    className="cursor-pointer min-w-0 flex-1"
+                  >
+                    <div className="font-bold text-sm text-emerald-950 hover:text-emerald-700 truncate">
                       {st.profiles?.full_name}
                     </div>
                     <div className="text-xs text-slate-500">
@@ -1326,7 +1657,14 @@ export function SuperAdminClient({
                       {st.admission_no} • {st.classes?.name || "Unassigned"} • {st.guardian_phone}
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewingStudent(st)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> View
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -1350,7 +1688,7 @@ export function SuperAdminClient({
                           photo_url: st.photo_url || "",
                         });
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold"
                     >
                       <Edit3 className="h-3.5 w-3.5" /> Edit
                     </button>
@@ -1367,7 +1705,7 @@ export function SuperAdminClient({
                         });
                         setStudents((prev) => prev.filter((x) => x.id !== st.id));
                       }}
-                      className="rounded-xl bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                      className="rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700"
                     >
                       Delete
                     </button>
@@ -1421,7 +1759,7 @@ export function SuperAdminClient({
                 onChange={(e) => setTermForm({ ...termForm, title: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="number"
                   required
@@ -1854,6 +2192,19 @@ export function SuperAdminClient({
             <Save className="h-4 w-4" /> Save Settings
           </button>
         </form>
+      )}
+
+      {viewingStudent && (
+        <StudentDetailModal
+          student={viewingStudent}
+          classes={classes}
+          canEdit
+          onClose={() => setViewingStudent(null)}
+          onUpdated={(upd) => {
+            setStudents((prev) => prev.map((s) => (s.id === upd.id ? upd : s)));
+            setViewingStudent(upd);
+          }}
+        />
       )}
     </PortalShell>
   );
