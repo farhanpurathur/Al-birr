@@ -16,10 +16,18 @@
 
 .islamic-pattern {
   background-color: #005c40;
-  background-image: radial-gradient(rgba(237, 178, 0, 0.14) 1px, transparent 1px),
+  background-image: radial-gradient(rgba(237, 178, 0, 0.16) 1px, transparent 1px),
     radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-position: 0 0, 14px 14px;
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media print {
