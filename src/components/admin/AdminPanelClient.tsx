@@ -119,9 +119,11 @@ export function AdminPanelClient({
     if (isSuper) {
       const all: Array<{ class_id: string; subject_id: string; label: string }> = [];
       classes.forEach((c) => {
-        subjects.forEach((s) => {
-          all.push({ class_id: c.id, subject_id: s.id, label: `${c.name} — ${s.name}` });
-        });
+        subjects
+          .filter((s) => s.class_id === c.id || !s.class_id)
+          .forEach((s) => {
+            all.push({ class_id: c.id, subject_id: s.id, label: `${c.name} — ${s.name}` });
+          });
       });
       return all;
     }
@@ -138,16 +140,18 @@ export function AdminPanelClient({
       });
     // Also allow class teacher for their own class subjects
     myClassTeacherClasses.forEach((c) => {
-      subjects.forEach((s) => {
-        const key = `${c.id}:${s.id}`;
-        if (!opts.has(key)) {
-          opts.set(key, {
-            class_id: c.id,
-            subject_id: s.id,
-            label: `${c.name} — ${s.name} (Class Teacher)`,
-          });
-        }
-      });
+      subjects
+        .filter((s) => s.class_id === c.id || !s.class_id)
+        .forEach((s) => {
+          const key = `${c.id}:${s.id}`;
+          if (!opts.has(key)) {
+            opts.set(key, {
+              class_id: c.id,
+              subject_id: s.id,
+              label: `${c.name} — ${s.name} (Class Teacher)`,
+            });
+          }
+        });
     });
     return Array.from(opts.values());
   }, [isSuper, classes, subjects, assignments, currentTeacher, myClassTeacherClasses]);
@@ -836,28 +840,30 @@ export function AdminPanelClient({
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {(["present", "late", "absent", "excused"] as const).map((opt) => (
-                              <button
-                                key={opt}
-                                type="button"
-                                disabled={!canEditSelectedAttendance}
-                                onClick={() => setAttMap((m) => ({ ...m, [st.id]: opt }))}
-                                className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize transition disabled:opacity-60 ${
-                                  status === opt
-                                    ? opt === "present"
-                                      ? "bg-emerald-700 text-white"
-                                      : opt === "late"
-                                        ? "bg-amber-400 text-emerald-950"
-                                        : opt === "excused"
-                                          ? "bg-sky-600 text-white"
-                                          : "bg-rose-600 text-white"
-                                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            ))}
+                          <div className="flex w-full sm:w-auto flex-col sm:flex-row sm:items-center gap-2">
+                            <div className="grid grid-cols-4 sm:flex items-center gap-1.5">
+                              {(["present", "late", "absent", "excused"] as const).map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  disabled={!canEditSelectedAttendance}
+                                  onClick={() => setAttMap((m) => ({ ...m, [st.id]: opt }))}
+                                  className={`min-h-[38px] rounded-xl px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold capitalize transition disabled:opacity-60 ${
+                                    status === opt
+                                      ? opt === "present"
+                                        ? "bg-emerald-700 text-white"
+                                        : opt === "late"
+                                          ? "bg-amber-400 text-emerald-950"
+                                          : opt === "excused"
+                                            ? "bg-sky-600 text-white"
+                                            : "bg-rose-600 text-white"
+                                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
                             <input
                               type="text"
                               disabled={!canEditSelectedAttendance}
@@ -866,7 +872,7 @@ export function AdminPanelClient({
                               onChange={(e) =>
                                 setAttRemarks((r) => ({ ...r, [st.id]: e.target.value }))
                               }
-                              className="w-28 rounded-xl border border-slate-200 px-2.5 py-1 text-xs disabled:bg-slate-50"
+                              className="w-full sm:w-32 rounded-xl border border-slate-200 px-3 py-2 sm:py-1.5 text-xs disabled:bg-slate-50"
                             />
                           </div>
                         </div>
@@ -1482,7 +1488,11 @@ export function AdminPanelClient({
               </select>
               <select
                 value={ttForm.class_id}
-                onChange={(e) => setTtForm({ ...ttForm, class_id: e.target.value })}
+                onChange={(e) => {
+                  const nextCls = e.target.value;
+                  const firstSub = subjects.find((s) => s.class_id === nextCls || !s.class_id);
+                  setTtForm({ ...ttForm, class_id: nextCls, subject_id: firstSub?.id || "" });
+                }}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
                 {classes.map((c) => (
@@ -1496,11 +1506,13 @@ export function AdminPanelClient({
                 onChange={(e) => setTtForm({ ...ttForm, subject_id: e.target.value })}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                {subjects
+                  .filter((s) => !ttForm.class_id || s.class_id === ttForm.class_id || !s.class_id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
               </select>
               <input
                 type="date"
@@ -1590,7 +1602,12 @@ export function AdminPanelClient({
               </select>
               <select
                 value={resClassId}
-                onChange={(e) => setResClassId(e.target.value)}
+                onChange={(e) => {
+                  const nextCls = e.target.value;
+                  setResClassId(nextCls);
+                  const firstSub = subjects.find((s) => s.class_id === nextCls || !s.class_id);
+                  if (firstSub) setResSubjectId(firstSub.id);
+                }}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
                 {classes.map((c) => (
@@ -1604,11 +1621,13 @@ export function AdminPanelClient({
                 onChange={(e) => setResSubjectId(e.target.value)}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                {subjects
+                  .filter((s) => !resClassId || s.class_id === resClassId || !s.class_id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
               </select>
             </div>
 
