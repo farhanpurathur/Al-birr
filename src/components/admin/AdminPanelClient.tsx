@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import * as XLSX from "xlsx";
 import {
   Users,
   CalendarCheck,
@@ -20,12 +21,16 @@ import {
   AlertCircle,
   CheckCircle2,
   Edit3,
+  Eye,
+  Search,
+  Download,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { PortalShell, type NavItem } from "@/components/PortalShell";
 import { CloudinaryUpload } from "@/components/CloudinaryUpload";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { BulkImportPanel } from "@/components/BulkImportPanel";
+import { StudentDetailModal } from "@/components/StudentDetailModal";
 import { computeGrade, getSchoolTodayISO } from "@/lib/utils";
 import type {
   ActivityRow,
@@ -93,6 +98,9 @@ export function AdminPanelClient({
 
   const [activeTab, setActiveTab] = useState("attendance");
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [viewingStudent, setViewingStudent] = useState<StudentRow | null>(null);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [studentClassFilter, setStudentClassFilter] = useState("all");
 
   // Core state
   const [students, setStudents] = useState(initialStudents);
@@ -1293,69 +1301,168 @@ export function AdminPanelClient({
             )}
           </div>
 
-          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="font-display text-lg font-bold text-slate-900 mb-4">
-              Students Directory ({students.length})
-            </h3>
+          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-slate-900">
+                Students Directory ({students.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const list = students.filter((s) => {
+                    if (studentClassFilter !== "all" && s.class_id !== studentClassFilter) return false;
+                    const q = studentSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      (s.profiles?.full_name || "").toLowerCase().includes(q) ||
+                      s.admission_no.toLowerCase().includes(q) ||
+                      s.guardian_phone.toLowerCase().includes(q)
+                    );
+                  });
+                  const data = list.map((s, idx) => ({
+                    No: idx + 1,
+                    "Student Name": s.profiles?.full_name || "",
+                    "Admission No": s.admission_no,
+                    Class: s.classes?.name || "",
+                    Gender: s.gender || "",
+                    "Guardian Name": s.guardian_name,
+                    "Guardian Phone": s.guardian_phone,
+                    DOB: s.date_of_birth || "",
+                  }));
+                  const ws = XLSX.utils.json_to_sheet(data);
+                  const wb = XLSX.utils.book_new();
+                  XLSX.utils.book_append_sheet(wb, ws, "Students");
+                  XLSX.writeFile(wb, "Students-Directory.xlsx");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+              >
+                <Download className="h-3.5 w-3.5" /> Export Excel
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search student, admission no, phone..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-4 py-2 text-sm outline-none focus:border-emerald-600 focus:bg-white"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  type="button"
+                  onClick={() => setStudentClassFilter("all")}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    studentClassFilter === "all"
+                      ? "bg-emerald-700 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  All ({students.length})
+                </button>
+                {classes.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setStudentClassFilter(c.id)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                      studentClassFilter === c.id
+                        ? "bg-emerald-700 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {c.name} ({students.filter((s) => s.class_id === c.id).length})
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="divide-y divide-slate-100">
-              {students.map((st) => {
+              {students
+                .filter((s) => {
+                  if (studentClassFilter !== "all" && s.class_id !== studentClassFilter) return false;
+                  const q = studentSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (s.profiles?.full_name || "").toLowerCase().includes(q) ||
+                    s.admission_no.toLowerCase().includes(q) ||
+                    (s.profiles?.login_id || "").toLowerCase().includes(q) ||
+                    s.guardian_phone.toLowerCase().includes(q)
+                  );
+                })
+                .map((st) => {
                 const canEditThis =
                   isSuper ||
                   myClassTeacherClasses.some((c) => c.id === st.class_id);
                 return (
-                  <div key={st.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="flex items-center gap-3">
+                  <div key={st.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div
+                      onClick={() => setViewingStudent(st)}
+                      className="flex cursor-pointer items-center gap-3 min-w-0 flex-1"
+                    >
                       {st.photo_url ? (
                         <img
                           src={st.photo_url}
                           alt={st.profiles?.full_name || ""}
-                          className="h-10 w-10 rounded-full object-cover"
+                          className="h-10 w-10 shrink-0 rounded-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">
                           {st.profiles?.full_name?.slice(0, 2).toUpperCase()}
                         </div>
                       )}
-                      <div>
-                        <div className="font-bold text-sm text-slate-900">
+                      <div className="min-w-0">
+                        <div className="truncate font-bold text-sm text-emerald-950">
                           {st.profiles?.full_name}
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="truncate text-xs text-slate-500">
                           User: <strong>{st.profiles?.login_id || st.admission_no}</strong> •{" "}
                           {st.admission_no} • {st.classes?.name || "Unassigned"} •{" "}
                           {st.guardian_phone}
                         </div>
                       </div>
                     </div>
-                    {canEditThis && (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingStudent(st);
-                          setStuForm({
-                            full_name: st.profiles?.full_name || "",
-                            admission_no: st.admission_no,
-                            username: st.profiles?.login_id || st.admission_no,
-                            roll_no: st.roll_no || "",
-                            class_id: st.class_id || myClassTeacherClasses[0]?.id || "",
-                            email: st.profiles?.email || "",
-                            password: "",
-                            guardian_name: st.guardian_name,
-                            guardian_phone: st.guardian_phone,
-                            secondary_phone: st.secondary_phone || "",
-                            gender: st.gender || "Boy",
-                            date_of_birth: st.date_of_birth || "",
-                            blood_group: st.blood_group || "",
-                            address: st.address || "",
-                            hifz_level: st.hifz_level || "Amma Juz",
-                            photo_url: st.photo_url || "",
-                          });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        onClick={() => setViewingStudent(st)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800"
                       >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit
+                        <Eye className="h-3.5 w-3.5" /> View
                       </button>
-                    )}
+                      {canEditThis && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStudent(st);
+                            setStuForm({
+                              full_name: st.profiles?.full_name || "",
+                              admission_no: st.admission_no,
+                              username: st.profiles?.login_id || st.admission_no,
+                              roll_no: st.roll_no || "",
+                              class_id: st.class_id || myClassTeacherClasses[0]?.id || "",
+                              email: st.profiles?.email || "",
+                              password: "",
+                              guardian_name: st.guardian_name,
+                              guardian_phone: st.guardian_phone,
+                              secondary_phone: st.secondary_phone || "",
+                              gender: st.gender || "Boy",
+                              date_of_birth: st.date_of_birth || "",
+                              blood_group: st.blood_group || "",
+                              address: st.address || "",
+                              hifz_level: st.hifz_level || "Amma Juz",
+                              photo_url: st.photo_url || "",
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" /> Edit
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -2269,6 +2376,22 @@ export function AdminPanelClient({
             ))}
           </div>
         </div>
+      )}
+
+      {viewingStudent && (
+        <StudentDetailModal
+          student={viewingStudent}
+          classes={classes}
+          canEdit={
+            isSuper ||
+            myClassTeacherClasses.some((c) => c.id === viewingStudent.class_id)
+          }
+          onClose={() => setViewingStudent(null)}
+          onUpdated={(upd) => {
+            setStudents((prev) => prev.map((s) => (s.id === upd.id ? upd : s)));
+            setViewingStudent(upd);
+          }}
+        />
       )}
     </PortalShell>
   );
