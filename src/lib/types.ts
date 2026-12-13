@@ -50,10 +50,12 @@ export interface ClassRow {
 
 export interface SubjectRow {
   id: string;
+  class_id: string | null;
   name: string;
   code: string;
   category: string;
   description: string | null;
+  classes?: ClassRow | null;
 }
 
 export interface TeacherAssignment {
