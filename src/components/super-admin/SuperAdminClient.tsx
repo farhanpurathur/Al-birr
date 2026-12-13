@@ -113,7 +113,9 @@ export function SuperAdminClient({
 
   // 3. Subjects form
   const [editingSubject, setEditingSubject] = useState<SubjectRow | null>(null);
+  const [subjectClassFilter, setSubjectClassFilter] = useState<string>("all");
   const [subForm, setSubForm] = useState({
+    class_id: initialClasses[0]?.id || "",
     name: "",
     code: "",
     category: "Islamic Studies",
@@ -312,6 +314,7 @@ export function SuperAdminClient({
     e.preventDefault();
     setNotice(null);
     const payload = {
+      class_id: subForm.class_id || null,
       name: subForm.name.trim(),
       code: subForm.code.trim().toUpperCase(),
       category: subForm.category,
@@ -320,14 +323,20 @@ export function SuperAdminClient({
     const q = editingSubject
       ? supabase.from("subjects").update(payload).eq("id", editingSubject.id)
       : supabase.from("subjects").insert(payload);
-    const { data, error } = await q.select("*").single();
+    const { data, error } = await q.select("*, classes(id, name)").single();
     if (error) return setNotice({ type: "err", text: error.message });
-    const row = data as SubjectRow;
+    const row = data as unknown as SubjectRow;
     setSubjects((prev) =>
       editingSubject ? prev.map((s) => (s.id === row.id ? row : s)) : [...prev, row]
     );
     setEditingSubject(null);
-    setSubForm({ name: "", code: "", category: "Islamic Studies", description: "" });
+    setSubForm({
+      class_id: subForm.class_id || classes[0]?.id || "",
+      name: "",
+      code: "",
+      category: "Islamic Studies",
+      description: "",
+    });
     setNotice({ type: "ok", text: "Subject saved." });
   }
 
@@ -772,7 +781,17 @@ export function SuperAdminClient({
               </select>
               <select
                 value={assignForm.class_id}
-                onChange={(e) => setAssignForm({ ...assignForm, class_id: e.target.value })}
+                onChange={(e) => {
+                  const nextClassId = e.target.value;
+                  const matchingSub = subjects.find(
+                    (s) => s.class_id === nextClassId || !s.class_id
+                  );
+                  setAssignForm({
+                    ...assignForm,
+                    class_id: nextClassId,
+                    subject_id: matchingSub?.id || "",
+                  });
+                }}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
                 {classes.map((c) => (
@@ -786,11 +805,13 @@ export function SuperAdminClient({
                 onChange={(e) => setAssignForm({ ...assignForm, subject_id: e.target.value })}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
               >
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
+                {subjects
+                  .filter((s) => !assignForm.class_id || s.class_id === assignForm.class_id || !s.class_id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.classes?.name || "All Classes"})
+                    </option>
+                  ))}
               </select>
               <button
                 type="submit"
@@ -949,24 +970,41 @@ export function SuperAdminClient({
         <div className="grid gap-6 lg:grid-cols-12">
           <form
             onSubmit={saveSubject}
-            className="lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3 h-fit"
+            className="lg:col-span-5 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-3 h-fit"
           >
             <h3 className="font-display text-lg font-bold text-slate-900">
-              {editingSubject ? `Edit ${editingSubject.name}` : "Add Subject"}
+              {editingSubject ? `Edit ${editingSubject.name}` : "Add Subject for Class"}
             </h3>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600">
+                Select Class *
+              </label>
+              <select
+                value={subForm.class_id}
+                onChange={(e) => setSubForm({ ...subForm, class_id: e.target.value })}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold"
+              >
+                <option value="">All Classes (Shared Core Subject)</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <input
               type="text"
               required
-              placeholder="Subject Name"
+              placeholder="Subject Name *"
               value={subForm.name}
               onChange={(e) => setSubForm({ ...subForm, name: e.target.value })}
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm"
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
                 required
-                placeholder="Code (e.g. QRN-108)"
+                placeholder="Code (e.g. QRN-108) *"
                 value={subForm.code}
                 onChange={(e) => setSubForm({ ...subForm, code: e.target.value })}
                 className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -992,57 +1030,120 @@ export function SuperAdminClient({
               onChange={(e) => setSubForm({ ...subForm, description: e.target.value })}
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
             />
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-emerald-700 py-2.5 text-sm font-bold text-white hover:bg-emerald-800"
-            >
-              {editingSubject ? "Update Subject" : "Add Subject"}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="flex-1 rounded-xl bg-emerald-700 py-2.5 text-sm font-bold text-white hover:bg-emerald-800"
+              >
+                {editingSubject ? "Update Subject" : "Add Subject"}
+              </button>
+              {editingSubject && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingSubject(null);
+                    setSubForm({
+                      class_id: classes[0]?.id || "",
+                      name: "",
+                      code: "",
+                      category: "Islamic Studies",
+                      description: "",
+                    });
+                  }}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
 
-          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-2.5">
-            <h3 className="font-display text-lg font-bold text-slate-900">Subjects</h3>
-            {subjects.map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 p-3.5"
-              >
-                <div>
-                  <div className="font-bold text-sm text-slate-900">
-                    {s.name}{" "}
-                    <span className="text-xs font-semibold text-emerald-700">({s.code})</span>
-                  </div>
-                  <div className="text-xs text-slate-500">{s.category}</div>
-                </div>
-                <div className="flex gap-2">
+          <div className="lg:col-span-7 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-bold text-slate-900">Subjects</h3>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                <button
+                  type="button"
+                  onClick={() => setSubjectClassFilter("all")}
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                    subjectClassFilter === "all"
+                      ? "bg-emerald-700 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  All
+                </button>
+                {classes.map((c) => (
                   <button
+                    key={c.id}
                     type="button"
-                    onClick={() => {
-                      setEditingSubject(s);
-                      setSubForm({
-                        name: s.name,
-                        code: s.code,
-                        category: s.category,
-                        description: s.description || "",
-                      });
-                    }}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold"
+                    onClick={() => setSubjectClassFilter(c.id)}
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                      subjectClassFilter === c.id
+                        ? "bg-emerald-700 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
                   >
-                    Edit
+                    {c.name}
                   </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await supabase.from("subjects").delete().eq("id", s.id);
-                      setSubjects((prev) => prev.filter((x) => x.id !== s.id));
-                    }}
-                    className="text-rose-600 p-1.5"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            {subjects
+              .filter(
+                (s) =>
+                  subjectClassFilter === "all" ||
+                  s.class_id === subjectClassFilter ||
+                  !s.class_id
+              )
+              .map((s) => (
+                <div
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50 p-3.5"
+                >
+                  <div>
+                    <div className="font-bold text-sm text-slate-900">
+                      {s.name}{" "}
+                      <span className="text-xs font-semibold text-emerald-700">({s.code})</span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                        {s.classes?.name || "All Classes"}
+                      </span>
+                      <span>{s.category}</span>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSubject(s);
+                        setSubForm({
+                          class_id: s.class_id || "",
+                          name: s.name,
+                          code: s.code,
+                          category: s.category,
+                          description: s.description || "",
+                        });
+                      }}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await supabase.from("subjects").delete().eq("id", s.id);
+                        setSubjects((prev) => prev.filter((x) => x.id !== s.id));
+                      }}
+                      className="text-rose-600 p-1.5"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}
