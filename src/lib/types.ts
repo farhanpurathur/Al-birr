@@ -68,12 +68,22 @@ export interface TeacherAssignment {
   subjects?: SubjectRow;
 }
 
+export interface StudentDocument {
+  type: string;
+  url: string;
+  name?: string;
+  remarks?: string;
+  status?: string;
+}
+
 export interface StudentRow {
   id: string;
   profile_id: string;
   admission_no: string;
   roll_no: string | null;
   class_id: string | null;
+  division?: string | null;
+  admission_type?: string | null;
   date_of_birth: string | null;
   gender: "Boy" | "Girl" | null;
   guardian_name: string;
@@ -83,6 +93,8 @@ export interface StudentRow {
   blood_group: string | null;
   photo_url: string | null;
   hifz_level: string | null;
+  health_notes?: string | null;
+  documents?: StudentDocument[];
   profiles?: Profile;
   classes?: ClassRow | null;
 }
